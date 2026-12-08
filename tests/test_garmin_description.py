@@ -32,6 +32,22 @@ class TestDescriptionGeneration:
         assert "Band Pull Apart" in desc
         assert "warmup" in desc
 
+    def test_warmup_sets_noted_under_working_exercise(self) -> None:
+        workout = {
+            "title": "Legs",
+            "exercises": [
+                {"title": "Squat", "sets": [
+                    {"type": "warmup", "weight_kg": 60, "reps": 10},
+                    {"type": "warmup", "weight_kg": 80, "reps": 5},
+                    {"type": "normal", "weight_kg": 120, "reps": 5},
+                ]},
+                {"title": "Curl", "sets": [{"type": "normal", "weight_kg": 15, "reps": 10}]},
+            ],
+        }
+        desc = generate_description(workout)
+        assert "• Squat: 1 set · 120.0kg × 5\n  ↳ + 2 warm-up sets" in desc
+        assert "↳" not in desc.split("Curl")[1]
+
     def test_cardio_exercise_shows_distance(self) -> None:
         workout = {
             "title": "Cardio Day",

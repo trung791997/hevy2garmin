@@ -55,6 +55,11 @@ export function generateDescription(
           const topReps = reps.length ? Math.max(...reps) : 0;
           lines.push(`• ${name}: ${working.length} ${nLabel} · ${topWeight.toFixed(1)}kg × ${topReps}`);
         }
+        // Garmin has no warm-up flag on a logged set, so say so in the text.
+        // Its own line keeps the "kg × reps" suffix of the line above intact.
+        if (warmup.length) {
+          lines.push(`  ↳ + ${warmup.length} warm-up ${warmup.length === 1 ? "set" : "sets"}`);
+        }
       } else if (warmup.length) {
         const sLabel = warmup.length === 1 ? "set" : "sets";
         lines.push(`• ${name}: ${warmup.length} warmup ${sLabel}`);
