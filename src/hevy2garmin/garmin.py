@@ -599,6 +599,11 @@ def generate_description(
                     lines.append(
                         f"• {name}: {len(working)} {n_label} · {top_weight:.1f}kg × {top_reps}"
                     )
+            if working and warmup:
+                # Garmin has no warm-up flag on a logged set, so say so in the text.
+                # Its own line keeps the "kg × reps" suffix of the line above intact.
+                w_label = "set" if len(warmup) == 1 else "sets"
+                lines.append(f"  ↳ + {len(warmup)} warm-up {w_label}")
             elif warmup:
                 s_label = "set" if len(warmup) == 1 else "sets"
                 lines.append(f"• {name}: {len(warmup)} warmup {s_label}")
