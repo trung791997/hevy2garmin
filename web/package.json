@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "engine": "npm --prefix ../typescript ci --no-audit --no-fund && npm --prefix ../typescript run build",
     "dev": "next dev --port 8096",
     "build": "next build",
     "start": "next start --port 8096",
@@ -21,7 +22,7 @@
     "@types/libsodium-wrappers": "^0.7.14",
     "garmin-auth": "^0.8.0",
     "hash-wasm": "^4.12.0",
-    "hevy2garmin": "^0.14.0",
+    "hevy2garmin": "file:../typescript",
     "libsodium-wrappers": "^0.8.4",
     "next": "^16.4.6",
     "pg": "^8.23.0",
