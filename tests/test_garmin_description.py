@@ -36,11 +36,14 @@ class TestDescriptionGeneration:
         workout = {
             "title": "Legs",
             "exercises": [
-                {"title": "Squat", "sets": [
-                    {"type": "warmup", "weight_kg": 60, "reps": 10},
-                    {"type": "warmup", "weight_kg": 80, "reps": 5},
-                    {"type": "normal", "weight_kg": 120, "reps": 5},
-                ]},
+                {
+                    "title": "Squat",
+                    "sets": [
+                        {"type": "warmup", "weight_kg": 60, "reps": 10},
+                        {"type": "warmup", "weight_kg": 80, "reps": 5},
+                        {"type": "normal", "weight_kg": 120, "reps": 5},
+                    ],
+                },
                 {"title": "Curl", "sets": [{"type": "normal", "weight_kg": 15, "reps": 10}]},
             ],
         }
