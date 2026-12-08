@@ -15,6 +15,8 @@ interface Props {
   autoSyncEnabled: boolean;
   autoSyncInterval: number;
   hrFusionEnabled: boolean;
+  /** Put the workout's Hevy photos on its Garmin activity (#237). */
+  photosEnabled: boolean;
   mergeWatchStrategy: string;
   weightKg: number | null;
   weightUnit?: WeightUnit;
@@ -101,6 +103,7 @@ export function SettingsForm(p: Props) {
   }
   const [interval, setIntervalMin] = useState(p.autoSyncInterval);
   const [hrFusion, setHrFusion] = useState(p.hrFusionEnabled);
+  const [photos, setPhotos] = useState(p.photosEnabled);
   const [strategy, setStrategy] = useState(p.mergeWatchStrategy);
   const [unit, setUnit] = useState<WeightUnit>(p.weightUnit ?? "kg");
   const [weightEntry, setWeightEntry] = useState<{ value: string; unit: WeightUnit }>({ value: p.weightKg != null ? String(p.weightKg) : "", unit: "kg" });
@@ -166,6 +169,7 @@ export function SettingsForm(p: Props) {
         display_units: { weight: unit },
         auto_sync: { enabled: autoSync, interval_minutes: interval },
         hr_fusion: { enabled: hrFusion, hevy_notes: hevyHrNotes, note_privacy: notePrivacy },
+        workout_photos: { enabled: photos },
         merge_settings: {
           merge_watch_strategy: strategy,
           merge_mode: mergeMode,
@@ -266,6 +270,7 @@ export function SettingsForm(p: Props) {
         </div>
         )}
         <Toggle label="HR fusion" checked={hrFusion} onChange={setHrFusion} hint="Prefer the watch activity recording, including connected HR monitors. Daily monitoring is used only when no activity recording is available." />
+        <Toggle label="Sync workout photos" checked={photos} onChange={setPhotos} hint="Add the photos from a Hevy workout to its Garmin activity. Videos are not synced." />
       </div>
       <div className={cardCls}>
         <h3 className="text-sm font-semibold text-text">Heart-rate source &amp; Hevy notes</h3>

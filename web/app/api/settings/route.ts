@@ -15,6 +15,7 @@ export const runtime = "nodejs";
  * Body: a partial map of editable config keys, e.g.
  *   { auto_sync: { enabled, interval_minutes },
  *     hr_fusion: { enabled },
+ *     workout_photos: { enabled },
  *     merge_settings: { merge_watch_strategy, merge_activity_types },
  *     user_profile: { weight_kg } }
  *
@@ -54,7 +55,7 @@ function sanitise(key: string, raw: Obj): Obj {
       const n = Number(raw.interval_minutes);
       out.interval_minutes = INTERVALS.includes(n) ? n : 120;
     }
-  } else if (key === "hr_fusion") {
+  } else if (key === "hr_fusion" || key === "workout_photos") {
     if ("enabled" in raw) out.enabled = Boolean(raw.enabled);
     if ("hevy_notes" in raw) out.hevy_notes = Boolean(raw.hevy_notes);
     if (["private", "public", "dashboard_only"].includes(String(raw.note_privacy))) out.note_privacy = raw.note_privacy;
@@ -127,7 +128,7 @@ function sanitise(key: string, raw: Obj): Obj {
   return out;
 }
 
-const EDITABLE = ["auto_sync", "hr_fusion", "merge_settings", "user_profile", "timing", "sync_window", "display_units"];
+const EDITABLE = ["auto_sync", "hr_fusion", "workout_photos", "merge_settings", "user_profile", "timing", "sync_window", "display_units"];
 
 export async function POST(request: Request) {
   // Gate only when a password is configured (prod). With no password set the app
