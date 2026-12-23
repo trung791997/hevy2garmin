@@ -234,7 +234,6 @@ export function SettingsForm(p: Props) {
           <option value="kg">Kilograms (kg)</option>
         </select>
         <p className="mt-2 text-xs text-text-muted">Used for your body weight and Garmin workout notes. Save to apply to future syncs and resyncs.</p>
-        {!p.serverSchedule && <p className="mt-1 text-xs text-text-muted">Scheduled syncs through GitHub Actions still write kilograms.</p>}
       </div>
       {!p.serverSchedule && <details className="github-settings">
         <summary>GitHub Actions <span>Optional</span></summary>

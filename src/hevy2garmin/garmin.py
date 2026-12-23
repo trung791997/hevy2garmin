@@ -546,10 +546,20 @@ def unschedule_workout(client: Garmin, scheduled_id: int | str) -> None:
     logger.info("  Unscheduled Garmin calendar entry %s", scheduled_id)
 
 
+_KG_PER_LB = 0.45359237  # exact, and the web dashboard's factor (web/lib/weight-units.ts)
+
+
 def generate_description(
-    workout: dict, calories: int | None = None, avg_hr: int | None = None
+    workout: dict,
+    calories: int | None = None,
+    avg_hr: int | None = None,
+    weight_unit: str = "kg",
 ) -> str:
-    """Generate a text description for a gym workout."""
+    """Generate a text description for a gym workout.
+
+    Hevy sends every weight in kilograms. With ``weight_unit="lb"`` the exercise
+    lines show pounds, in the web dashboard's format (``185.0 lbs × 5``).
+    """
     lines: list[str] = []
     title = workout.get("title", "Workout")
     duration_s = 0
@@ -606,9 +616,12 @@ def generate_description(
                     reps = [r for s in working if (r := s.get("reps")) is not None]
                     top_weight = max(weights) if weights else 0
                     top_reps = max(reps) if reps else 0
-                    lines.append(
-                        f"• {name}: {len(working)} {n_label} · {top_weight:.1f}kg × {top_reps}"
+                    weight = (
+                        f"{top_weight / _KG_PER_LB:.1f} lbs"
+                        if weight_unit == "lb"
+                        else f"{top_weight:.1f}kg"
                     )
+                    lines.append(f"• {name}: {len(working)} {n_label} · {weight} × {top_reps}")
             if working and warmup:
                 # Garmin has no warm-up flag on a logged set, so say so in the text.
                 # Its own line keeps the "kg × reps" suffix of the line above intact.
