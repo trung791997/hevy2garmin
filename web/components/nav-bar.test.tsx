@@ -21,8 +21,9 @@ describe("NavBar", () => {
     renderToStaticMarkup(<NavBar />);
   });
 
-  it("draws the logo, and the seven pages in the top and the bottom bar", () => {
-    expect(links).toHaveLength(15);
+  it("draws the logo, the seven pages in the top bar, and Settings plus three pages for mobile", () => {
+    // The other mobile pages sit in the More menu, drawn only once it is opened.
+    expect(links).toHaveLength(12);
     expect(new Set(links.map((l) => l.href)).size).toBe(7);
   });
 

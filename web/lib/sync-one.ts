@@ -25,7 +25,6 @@ import {
   syncOneWorkout as engineSyncOneWorkout,
   type GarminGateway,
   type SyncDeps,
-  type SyncOneOptions as EngineSyncOneOptions,
 } from "hevy2garmin";
 import type { GarminClient } from "garmin-auth";
 import { getGarminClient } from "./garmin-upload";
@@ -35,6 +34,8 @@ import { postgresSyncStore } from "./sync-store";
 import { loadSyncSettings, loadSyncStartDate } from "./sync-settings";
 import { parseStartDate, withinSyncWindow } from "./sync-window";
 import type { Sql } from "./pending-store";
+import { protectReplacements } from "./replacement-guard";
+import { runEnhancedSync, type EnhancedOptions } from "./enhanced-sync";
 import { withGarminLocalDates } from "./garmin-local-dates";
 import { photoActivityId, syncWorkoutPhotos } from "./workout-photos";
 import { loadWeightUnit } from "./weight-unit-settings";
@@ -48,7 +49,7 @@ export type {
 } from "hevy2garmin";
 export { generateDescription } from "hevy2garmin";
 
-export interface SyncOneOptions extends EngineSyncOneOptions {
+export interface SyncOneOptions extends EnhancedOptions {
   /** Test seam: replace the Hevy fetch. Default: fetchAllWorkouts(). */
   fetchWorkouts?: () => Promise<HevyWorkout[]>;
   /** Test seam: replace the Garmin client. Default: getGarminClient(). */
@@ -108,7 +109,7 @@ function bindSync(sql: Sql, options: SyncOneOptions) {
         if (!workout) throw new Error("The source workout is unavailable for formatting its weight units.");
         return g.describe(id, descriptionInWeightUnit(description, workout, unit));
       },
-    }))),
+    })).then((g) => protectReplacements(sql, g))),
     fetchWorkouts: async () => {
       // Applied HERE, before the engine sees the list, so listCandidates and
       // syncOneWorkout both honour it without being told and without the engine
@@ -165,13 +166,13 @@ export async function syncOneWorkout(sql: Sql, options: SyncOneOptions = {}) {
   const { fetchWorkouts: _f, garminClientFactory: _g, ...engineOptions } = options;
   const saved = await loadSyncSettings(sql);
   const { deps, seen, garminClient } = bindSync(sql, options);
-  const result = await engineSyncOneWorkout(deps, {
+  const result = await runEnhancedSync(deps, sql, saved, {
     merge: saved.merge,
     hrFusion: saved.hrFusion,
     descriptionEnabled: saved.descriptionEnabled,
     profile: saved.profile,
     ...engineOptions, // an explicit option still wins, which is what tests rely on
-  });
+  }, engineSyncOneWorkout);
 
   // The workout's photos, onto the activity it now lives on. After the engine,
   // so its Garmin calls and the photo uploads never interleave, and never able

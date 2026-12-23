@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { DBTokenStore } from "garmin-auth";
 import { GARMIN_TOKEN_PLATFORM, resetGarminClient } from "@/lib/garmin-upload";
-import { resolveDatabaseUrl } from "@/lib/database-url";
+import { resolveDatabaseUrl, pgConnectionString } from "@/lib/database-url";
 import { clearSignInCooldown } from "hevy2garmin";
 import { getDb } from "@/lib/db";
 
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const store = new DBTokenStore(url, GARMIN_TOKEN_PLATFORM);
+    const store = new DBTokenStore(pgConnectionString(url), GARMIN_TOKEN_PLATFORM);
     await store.save({ di_token, di_refresh_token, di_client_id });
     resetGarminClient();
     // Signed in, so Garmin is not limiting this account any more, and a later password sign-in

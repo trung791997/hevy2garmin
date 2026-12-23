@@ -43,6 +43,24 @@ describe("generateDescription working sets", () => {
     expect(desc).toContain("• Band Pull Apart: 2 warmup sets");
   });
 
+  it("notes warm-up sets on their own line under a working exercise", () => {
+    const desc = generateDescription(workout([
+      { title: "Squat", sets: [
+        { type: "warmup", weight_kg: 60, reps: 10 },
+        { type: "warmup", weight_kg: 80, reps: 5 },
+        { type: "normal", weight_kg: 120, reps: 5 },
+      ] },
+      { title: "Bench", sets: [
+        { type: "warmup", weight_kg: 40, reps: 10 },
+        { type: "normal", weight_kg: 80, reps: 5 },
+      ] },
+      { title: "Curl", sets: [{ type: "normal", weight_kg: 15, reps: 10 }] },
+    ]), null, null);
+    expect(desc).toContain("• Squat: 1 set · 120.0kg × 5\n  ↳ + 2 warm-up sets");
+    expect(desc).toContain("• Bench: 1 set · 80.0kg × 5\n  ↳ + 1 warm-up set\n");
+    expect(desc).not.toMatch(/Curl[^\n]*\n  ↳/);
+  });
+
   it("counts a set with no type", () => {
     const desc = generateDescription(workout([{ title: "Curl", sets: [
       { type: "normal", weight_kg: 15, reps: 10 },

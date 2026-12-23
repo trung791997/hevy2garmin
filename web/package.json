@@ -17,12 +17,13 @@
     "e2e:mobile": "playwright test --project=mobile"
   },
   "dependencies": {
+    "@garmin/fitsdk": "^21.212.0",
     "@types/libsodium-wrappers": "^0.7.14",
     "garmin-auth": "^0.9.0",
     "hash-wasm": "^4.12.0",
     "hevy2garmin": "^0.24.0",
     "libsodium-wrappers": "^0.8.4",
-    "next": "^16.4.5",
+    "next": "^16.4.6",
     "pg": "^8.23.0",
     "postgres": "^3.4.9",
     "react": "^19.1.0",
@@ -43,6 +44,7 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "css-select": "^7.0.0"
+    "css-select": "^7.0.0",
+    "image-size": "^2.1.0"
   }
 }

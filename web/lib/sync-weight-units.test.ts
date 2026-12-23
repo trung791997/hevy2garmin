@@ -22,12 +22,13 @@ vi.mock("hevy2garmin", async (original) => ({
 import { buildSyncDeps, syncOneWorkout } from "./sync-one";
 
 function sqlWithUnit(unit: unknown): Sql {
-  return (async (_strings: TemplateStringsArray, ...values: unknown[]) => {
+  const tag = async (_strings: TemplateStringsArray, ...values: unknown[]) => {
     if (values[0] === "display_units") return [{ value: { weight: unit } }];
     if (values[0] === "merge_settings") return [{ value: { merge_mode: false } }];
     if (values[0] === "hr_fusion") return [{ value: { enabled: false } }];
     return [];
-  }) as unknown as Sql;
+  };
+  return Object.assign(tag, { json: (v: unknown) => v }) as unknown as Sql;
 }
 const workout = {
   id: "first", title: "Strength", start_time: "2026-06-15T10:00:00Z", end_time: "2026-06-15T11:00:00Z",
