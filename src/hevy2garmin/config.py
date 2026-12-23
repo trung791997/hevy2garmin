@@ -63,6 +63,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # True (default): preserve the watch's timing, write only names/reps/weights.
     # False: sync Hevy's synthesized timing too (the pre-#748 behavior).
     "merge_preserve_watch_timing": True,
+    # The unit of the weights in the Garmin activity description, "kg" or "lb".
+    # The web dashboard saves it on its Settings page (#874). Only the text
+    # follows it: the FIT file and the pushed sets stay in kilograms.
+    "display_units": {"weight": "kg"},
 }
 
 
@@ -112,7 +116,7 @@ def load_config() -> dict[str, Any]:
                                 config["garmin_password"] = creds["password"]
                     # App settings
                     cur.execute(
-                        "SELECT key, value FROM app_cache WHERE key IN ('user_profile', 'timing', 'hr_fusion', 'merge_settings')"
+                        "SELECT key, value FROM app_cache WHERE key IN ('user_profile', 'timing', 'hr_fusion', 'merge_settings', 'display_units')"
                     )
                     for row in cur.fetchall():
                         val = (
@@ -149,6 +153,12 @@ def load_config() -> dict[str, Any]:
             config[_cred] = config[_cred].strip()
 
     return config
+
+
+def display_weight_unit(config: dict[str, Any]) -> str:
+    """The saved display unit for weights: "lb" when chosen, "kg" for anything else."""
+    units = config.get("display_units")
+    return "lb" if isinstance(units, dict) and units.get("weight") == "lb" else "kg"
 
 
 def save_config(config: dict[str, Any]) -> None:
