@@ -17,6 +17,8 @@ import { withBasePath } from "@/lib/base-path";
 import { UpdateBanner } from "@/components/update-banner";
 import { WorkoutSpotlight } from "@/components/workout-spotlight";
 import { WorkoutCalendar } from "@/components/workout-calendar";
+import { VersionFooterView } from "@/components/version-footer";
+import { getVersionInfo } from "@/lib/version";
 
 import { connection } from "next/server";
 
@@ -309,6 +311,8 @@ export default async function DashboardPage() {
       </section>
       {schedule ? <div className="mt-7"><ServerSchedule schedule={schedule} source={process.env.VERCEL ? "vercel" : "server"} /></div> : <AutoSyncToggle enabled={data.autoSyncEnabled} interval={data.autoSyncInterval} available={Boolean(process.env.VERCEL)} />}
       <PipelineDiagram mappingCount={Object.keys(HEVY_TO_GARMIN).length} />
+
+      <VersionFooterView version={getVersionInfo()} />
     </main>
   );
 }

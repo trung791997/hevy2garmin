@@ -9,6 +9,7 @@
  *   fetchWorkouts→ the app's Hevy key resolution (fetchAllWorkouts)
  *   hr           → ./hr-store (the hr_cache table and the durable backup)
  *   settings     → ./sync-settings (what the user saved on the Settings page)
+ *   photos       → ./workout-photos, after the engine call (#237)
  *
  * The settings are the point of this module now. The engine can merge and fuse
  * heart rate, and it only does either when told to, so without this the Settings
@@ -28,7 +29,7 @@ import {
 import type { GarminClient } from "garmin-auth";
 import { getGarminClient } from "./garmin-upload";
 import { fetchAllWorkouts, type HevyWorkout } from "./hevy-sync";
-import { hrDepsFor, type HrWorkout } from "./hr-store";
+import { hrDepsFor } from "./hr-store";
 import { postgresSyncStore } from "./sync-store";
 import { loadSyncSettings, loadSyncStartDate } from "./sync-settings";
 import { parseStartDate, withinSyncWindow } from "./sync-window";
@@ -36,6 +37,9 @@ import type { Sql } from "./pending-store";
 import { protectReplacements } from "./replacement-guard";
 import { runEnhancedSync, type EnhancedOptions } from "./enhanced-sync";
 import { withGarminLocalDates } from "./garmin-local-dates";
+import { photoActivityId, syncWorkoutPhotos } from "./workout-photos";
+import { loadWeightUnit } from "./weight-unit-settings";
+import { descriptionInWeightUnit } from "./workout-description";
 
 export type {
   CandidateWorkout,
@@ -54,39 +58,80 @@ export interface SyncOneOptions extends EnhancedOptions {
 
 /** Bind the engine to this app's store, Garmin client, Hevy fetch and HR storage. */
 export function buildSyncDeps(sql: Sql, options: SyncOneOptions = {}): SyncDeps {
+  return bindSync(sql, options).deps;
+}
+
+/**
+ * The engine's deps, and what the photo step needs from the same run: the
+ * workouts as fetched, by id, and the Garmin client the gateway was built on.
+ */
+function bindSync(sql: Sql, options: SyncOneOptions) {
   const clientFactory = options.garminClientFactory ?? (() => getGarminClient());
+  let client: Promise<GarminClient> | null = null;
+  const garminClient = () => (client ??= clientFactory());
   let gateway: Promise<GarminGateway> | null = null;
-  const fetchWorkouts = options.fetchWorkouts ?? (() => fetchAllWorkouts());
+  // The start date is passed down so the Hevy fetch can stop paging at it
+  // instead of walking the whole history on every call. The test seam ignores it.
+  const fetchWorkouts: (stopBefore: Date | null) => Promise<HevyWorkout[]> =
+    options.fetchWorkouts ?? ((stopBefore) => fetchAllWorkouts(undefined, { stopBefore }));
 
   // The engine asks for a backup by workout id, and rebasing one needs the
   // workout's start and end. The fetch is the only place both are in hand, so
   // the list is kept as it goes past.
-  const seen = new Map<string, HrWorkout>();
+  const seen = new Map<string, HevyWorkout>();
+  const store = postgresSyncStore(sql);
+  let describingId = options.targetHevyId;
+  let pendingWorkout: Record<string, unknown> | undefined;
 
-  return {
-    store: postgresSyncStore(sql),
+  const deps: SyncDeps = {
+    store: {
+      ...store,
+      // The engine rechecks the chosen ID before every live sync/resync.
+      // Bind the note to that exact workout, not another session with the
+      // same title or a weight that happens to round to the same kg value.
+      isSynced: (id) => { describingId = id; pendingWorkout = undefined; return store.isSynced(id); },
+      getPending: async (id) => {
+        const pending = await store.getPending(id);
+        describingId = id;
+        const source = pending?.payload?.workout;
+        pendingWorkout = source && typeof source === "object" && !Array.isArray(source) ? source as Record<string, unknown> : undefined;
+        return pending;
+      },
+    },
     // Built once, lazily: the dry-run/no-candidate paths never log in to Garmin.
-    gateway: () => (gateway ??= clientFactory().then(garminGateway).then(withGarminLocalDates).then((g) => protectReplacements(sql, g))),
+    gateway: () => (gateway ??= garminClient().then(garminGateway).then(withGarminLocalDates).then((g) => ({
+      ...g,
+      describe: async (id, description) => {
+        const unit = await loadWeightUnit(sql);
+        if (unit === "kg") return g.describe(id, description);
+        // Recovery uses the durable payload that generated its description.
+        const workout = (describingId ? seen.get(describingId) : undefined) ?? pendingWorkout;
+        if (!workout) throw new Error("The source workout is unavailable for formatting its weight units.");
+        return g.describe(id, descriptionInWeightUnit(description, workout, unit));
+      },
+    })).then((g) => protectReplacements(sql, g))),
     fetchWorkouts: async () => {
-      const all = await fetchWorkouts();
       // Applied HERE, before the engine sees the list, so listCandidates and
       // syncOneWorkout both honour it without being told and without the engine
       // needing a release (#647).
       //
       // Not for a resync. The date chooses which workouts are sync candidates,
       // and a resync's workout is already synced, possibly before the date was
-      // set. Hiding it would leave the engine nothing to resync from.
+      // set. Hiding it would leave the engine nothing to resync from, so a
+      // resync also fetches the full history.
       const startDate =
         options.targetActivityId != null
           ? null
           : parseStartDate(await loadSyncStartDate(sql).catch(() => null));
+      const all = await fetchWorkouts(startDate);
       const workouts = withinSyncWindow(all, startDate);
-      // The HR backup is looked up by id against the FULL list on purpose: a
-      // workout outside the window is not a candidate, but one that was synced
-      // before the window was set still has heart rate worth finding.
+      // The HR backup is looked up by id against everything fetched, not just
+      // the window. With a start date the fetch stops near it, so older
+      // workouts are absent here; they are not candidates, and a resync (the
+      // path that reaches back past the date) fetches without the date.
       for (const w of all) {
         const id = String((w as { id?: unknown }).id ?? "");
-        if (id) seen.set(id, w as HrWorkout);
+        if (id) seen.set(id, w);
       }
       return workouts;
     },
@@ -102,6 +147,7 @@ export function buildSyncDeps(sql: Sql, options: SyncOneOptions = {}): SyncDeps 
         athleteId: process.env.INTERVALS_ATHLETE_ID,
       }) ?? undefined,
   };
+  return { deps, seen, garminClient };
 }
 
 /** READ-only: the unsynced Hevy workouts. */
@@ -119,11 +165,25 @@ export function listCandidates(sql: Sql, options: SyncOneOptions = {}) {
 export async function syncOneWorkout(sql: Sql, options: SyncOneOptions = {}) {
   const { fetchWorkouts: _f, garminClientFactory: _g, ...engineOptions } = options;
   const saved = await loadSyncSettings(sql);
-  return runEnhancedSync(buildSyncDeps(sql, options), sql, saved, {
+  const { deps, seen, garminClient } = bindSync(sql, options);
+  const result = await runEnhancedSync(deps, sql, saved, {
     merge: saved.merge,
     hrFusion: saved.hrFusion,
     descriptionEnabled: saved.descriptionEnabled,
     profile: saved.profile,
     ...engineOptions, // an explicit option still wins, which is what tests rely on
   }, engineSyncOneWorkout);
+
+  // The workout's photos, onto the activity it now lives on. After the engine,
+  // so its Garmin calls and the photo uploads never interleave, and never able
+  // to fail the sync: the step itself does not throw, and this is the backstop.
+  const activityId = photoActivityId(result);
+  const hevyId = result.workout?.hevy_id;
+  const workout = hevyId ? seen.get(hevyId) : undefined;
+  if (saved.photos && activityId != null && hevyId && workout) {
+    await syncWorkoutPhotos({ sql, hevyId, activityId, workout, client: garminClient }).catch((err) =>
+      console.warn(`[photos] workout ${hevyId}: photos skipped: ${err instanceof Error ? err.message : String(err)}`),
+    );
+  }
+  return result;
 }

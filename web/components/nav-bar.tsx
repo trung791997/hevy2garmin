@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { useEffect, useRef, useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 
@@ -71,22 +71,22 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="app-header">
         <div className="app-header-inner">
-          <Link href="/dashboard" className="app-brand" aria-label="hevy2garmin dashboard">
+          <IntentLink href="/dashboard" className="app-brand" aria-label="hevy2garmin dashboard">
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3 7h14m-4-4 4 4-4 4M21 17H7m4-4-4 4 4 4" /></svg>
             <span>hevy<span className="text-text-muted">2</span>garmin</span>
-          </Link>
+          </IntentLink>
           <nav className="desktop-nav" aria-label="Main navigation">
             {NAV_ITEMS.map(({ href, label }) => (
-              <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined} className="desktop-nav-link">{label}</Link>
+              <IntentLink key={href} href={href} aria-current={isActive(href) ? "page" : undefined} className="desktop-nav-link">{label}</IntentLink>
             ))}
           </nav>
           {authEnabled && <button type="button" onClick={logout} disabled={loggingOut} className="desktop-logout">{loggingOut ? "Logging out…" : "Log out"}</button>}
-          <Link href="/settings" className="mobile-settings" aria-label="Settings"><NavIcon name="settings" /></Link>
+          <IntentLink href="/settings" className="mobile-settings" aria-label="Settings"><NavIcon name="settings" /></IntentLink>
         </div>
       </header>
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {NAV_ITEMS.slice(0, 3).map(({ href, label, icon }) => (
-          <Link key={href} href={href} onClick={() => setMoreOpen(false)} aria-current={isActive(href) ? "page" : undefined} className="mobile-nav-item"><NavIcon name={icon} /><span>{label}</span></Link>
+          <IntentLink key={href} href={href} onClick={() => setMoreOpen(false)} aria-current={isActive(href) ? "page" : undefined} className="mobile-nav-item"><NavIcon name={icon} /><span>{label}</span></IntentLink>
         ))}
         <button ref={moreButtonRef} type="button" className="mobile-nav-item" onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen} aria-controls="more-navigation" aria-label={moreOpen ? "Close more navigation" : "More navigation"} data-active={NAV_ITEMS.slice(3).some(({ href }) => isActive(href)) || moreOpen}>
           <NavIcon name={moreOpen ? "close" : "more"} /><span>More</span>
@@ -95,7 +95,7 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
       {moreOpen && <nav id="more-navigation" className="more-navigation" aria-label="More pages">
           <div className="more-navigation-heading"><span>More</span><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu"><NavIcon name="close" /></button></div>
           {NAV_ITEMS.slice(3).map(({ href, label, icon }) => (
-            <Link key={href} href={href} onClick={() => setMoreOpen(false)} aria-current={isActive(href) ? "page" : undefined}><NavIcon name={icon} />{label}</Link>
+            <IntentLink key={href} href={href} onClick={() => setMoreOpen(false)} aria-current={isActive(href) ? "page" : undefined}><NavIcon name={icon} />{label}</IntentLink>
           ))}
           {authEnabled && <button type="button" onClick={logout} disabled={loggingOut} className="more-logout"><NavIcon name="logout" />{loggingOut ? "Logging out…" : "Log out"}</button>}
       </nav>}

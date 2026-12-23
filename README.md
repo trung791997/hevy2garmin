@@ -296,7 +296,13 @@ See [`.env.example`](.env.example) for all available env vars.
 
 **Garmin authentication:** Only needs the password for initial login. After that, tokens are cached (in `~/.garminconnect` locally or in Postgres for cloud deploys) and refresh automatically.
 
-> **Cloud deploys (Vercel):** Garmin blocks automated logins from cloud servers, so hevy2garmin routes the login through a Cloudflare Worker (`hevy2garmin-exchange-di.gkos.workers.dev`) that runs on Cloudflare's edge network. The Worker accepts your email + password from the setup page, completes the login (including 2FA if enabled), and returns a DI OAuth token that hevy2garmin stores in your Postgres database. This happens in a single click from the setup wizard. On the rare occasion Garmin rejects the direct login, the setup page automatically falls back to a "sign in via browser, paste the URL back" flow.
+> **Cloud deploys (Vercel):** Garmin blocks automated logins from cloud servers, so hevy2garmin routes the login through a Cloudflare Worker (`garmin-auth-sso.gkos.workers.dev`) that runs on Cloudflare's edge network. The Worker accepts your email + password from the setup page, completes the login (including 2FA if enabled), and returns a DI OAuth token that hevy2garmin stores in your Postgres database. This happens in a single click from the setup wizard. On the rare occasion Garmin rejects the direct login, the setup page automatically falls back to a "sign in via browser, paste the URL back" flow.
+
+### What the login Worker receives and keeps
+
+The Worker is open source at [`garmin-auth/worker/index.js`](https://github.com/drkostas/garmin-auth/blob/main/worker/index.js), so the whole flow is readable. Your password is never stored and never logged. It stays in memory for the single login request, goes to Garmin, and is discarded. The Worker writes only two things to storage. The first is a rate-limit cooldown keyed by the SHA-256 hash of your email, so your email is not stored in the clear. The second, only for a two-factor account, is a short session holding your email and Garmin's cookies for up to ten minutes between the password step and the code step, deleted the moment sign-in finishes. There is no database.
+
+You can avoid the shared Worker in two ways. On a long-running self-hosted server, set `H2G_DIRECT_GARMIN_LOGIN=true` and the sign-in runs in your own process, so the credentials reach Garmin and nowhere else. Or deploy your own copy of the Worker and set `GARMIN_LOGIN_WORKER_URL` to it. On a serverless Vercel deploy the in-process mode cannot run, because the two-factor step needs a process that keeps running between the two calls, so there the Worker stays the default.
 
 ## Securing the dashboard
 
@@ -365,6 +371,21 @@ The cron route is `GET /api/cron/sync` with the same bearer. Vercel calls it dai
 Leave `GITHUB_PAT` and `GITHUB_REPO` unset on a self-hosted box. With both set, the route hands the run to the GitHub Actions workflow on your fork instead of syncing on the server.
 
 The dashboard's **Auto-sync** toggle and interval schedule that GitHub Actions workflow, so on a self-hosted box they change nothing. Set `H2G_SERVER_SYNC_SCHEDULE` to how often your scheduler runs, in words (`every 2 hours`): the dashboard and Settings then show that schedule in place of the toggle, the interval and the GitHub token, and **Sync all** says it runs on the server.
+
+### Syncing on a Hevy webhook
+
+Hevy can call the dashboard each time you save a workout, so it syncs within minutes instead of at the next scheduled run. This needs Hevy Pro and a dashboard that Hevy can reach over HTTPS.
+
+1. Go to [Hevy Settings](https://hevyapp.com/settings) > Developer > **Webhooks**.
+2. Set the URL to `https://<your-domain>/api/cron/webhook`, with your `H2G_BASE_PATH` before `/api` if you set one. Hevy does not follow redirects, so give the final address: `https`, and no trailing slash.
+3. Set **Authorization header** to `Bearer <CRON_SECRET>`, the word `Bearer` included. Hevy sends the field as the whole header, and the route answers `401` without it.
+4. Save it, then save a workout in Hevy. The dashboard's log shows `[webhook] attempt 1/3: synced "<workout name>"` once it has gone through.
+
+On a self-hosted server the route answers `200` at once and stages the sync in the background, because the watch's own activity usually reaches Garmin a few minutes after the workout is saved in Hevy. It waits `WEBHOOK_DELAY_SECONDS` (300), then tries to merge into the watch activity up to `WEBHOOK_MAX_ATTEMPTS` (3) times, `WEBHOOK_RETRY_INTERVAL_SECONDS` (600) apart. Only the last attempt uploads a new activity, so a workout with no watch recording still syncs. At most `WEBHOOK_MAX_INFLIGHT` (4) staged syncs run at once; past that a webhook is declined, still with a `200`. On Vercel the process stops at the response, so the route runs one sync inline that respects the grace period, and a workout saved moments ago usually waits for the next scheduled run.
+
+Hevy wants a `200` within 5 seconds. It retries anything else, other 2xx codes included, after 1, 5 and 15 minutes. If the last retry fails too, Hevy removes the webhook and emails you; save it again once the endpoint is fixed. A wrong **Authorization header** is the usual cause.
+
+Keep the scheduled sync running alongside the webhook. A restart drops staged syncs that have not run yet, and the next scheduled run picks those workouts up.
 
 ### Removing duplicates from intervals.icu
 
@@ -465,6 +486,10 @@ When hevy2garmin syncs a workout, it adds a text description to the Garmin activ
 
 This is visible in the activity details on Garmin Connect and any connected apps (Strava, etc.). Cardio exercises show distance and duration instead of weight and reps.
 
+## Workout Photos
+
+Photos you add to a workout in Hevy are added to its Garmin activity when the web dashboard syncs it. Only photos are synced; videos are not. A photo that fails to download or upload is tried again on the next sync or **Resync**, and **Resync** also adds photos to workouts synced before this was available. Turn it off with **Sync workout photos** in Settings (on by default).
+
 ## Enhance Watch Activities (opt-in)
 
 By default, hevy2garmin creates a new Garmin activity from your Hevy workout using your watch's daily HR monitoring (~2 min sampling). This works without any behavior change. When a matching watch-recorded workout is found and the **Replace** strategy is selected, hevy2garmin instead downloads that activity's high-resolution HR, saves a durable backup, embeds it in the named Hevy FIT, uploads the replacement, and only then deletes the watch copy. If neither the original FIT nor an existing backup is available, replacement stops and preserves the watch activity.
@@ -536,6 +561,14 @@ The tool reads from **Hevy** and writes to **Garmin Connect** — it's not tied 
 a specific watch. The destination is always Garmin Connect, so you need a Garmin
 account; the watch brand you wear at the gym doesn't matter. It runs in the
 browser/cloud, not on the watch.
+
+**My dashboard shows "410 GONE" or "This deployment was removed according to its retention policy".**
+That is the one-off deployment link expiring, not your app. Vercel keeps each build at a long random
+link for a while and then removes it, but your project's main link stays live and always points to the
+current build. Open your project on [vercel.com](https://vercel.com), use the domain shown at the top
+of the project page as your dashboard, and bookmark that one rather than the link you opened right after
+deploying. If the main link also fails, open the latest deployment and click **Redeploy**. Your Hevy
+key, Garmin login and sync history live in the database, so nothing is lost either way.
 
 **Every workout appears twice on Strava.**
 This happens when both Hevy and Garmin are connected to Strava. Hevy sends the

@@ -20,3 +20,12 @@ export function workoutDescription(workout: Record<string, unknown>, calories: n
   return generateDescription(display, calories, avgHr)
     .replace(/^(• .+ · -?\d+(?:\.\d+)?)kg( × \d+)$/gm, "$1 lbs$2");
 }
+
+/** Preserve the engine's headers/stats; replace only its generated exercise lines. */
+export function descriptionInWeightUnit(description: string, workout: Record<string, unknown>, unit: WeightUnit): string {
+  if (unit === "kg") return description;
+  const metric = generateDescription(workout, null, null).split("\n").filter((line) => line.startsWith("• "));
+  const converted = workoutDescription(workout, null, null, unit).split("\n").filter((line) => line.startsWith("• "));
+  let index = 0;
+  return description.split("\n").map((line) => line === metric[index] ? converted[index++] : line).join("\n");
+}
